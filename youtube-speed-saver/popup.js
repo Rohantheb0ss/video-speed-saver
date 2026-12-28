@@ -3,6 +3,7 @@ const STORAGE_KEY_OVERLAY_ENABLED = "youtubeSpeedSaverOverlayEnabled";
 const STORAGE_KEY_OVERLAY_PERSISTENT = "youtubeSpeedSaverOverlayPersistent";
 const STORAGE_KEY_OVERLAY_ALL = "youtubeSpeedSaverOverlayAll";
 const STORAGE_KEY_OVERLAY_POSITION = "youtubeSpeedSaverOverlayPosition";
+const STORAGE_KEY_SHORTS_POSITION = "youtubeSpeedSaverShortsPosition";
 
 const elements = {
   actualWatch: document.getElementById("yss-actual-watch"),
@@ -88,7 +89,7 @@ function savePersistentSetting(persistent) {
 
 let resetTimer;
 async function resetOverlayPosition() {
-  await chrome.storage.local.remove(STORAGE_KEY_OVERLAY_POSITION);
+  await chrome.storage.local.remove([STORAGE_KEY_OVERLAY_POSITION, STORAGE_KEY_SHORTS_POSITION]);
   window.clearTimeout(resetTimer);
   elements.resetLabel.textContent = "Position reset";
   resetTimer = window.setTimeout(() => {

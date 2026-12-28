@@ -1,9 +1,12 @@
 # Privacy
 
 Video Speed Saver runs locally in your browser. It reads video duration, current
-position, playback rate, and playback/visibility state to display timing estimates.
+position, playback rate, and playback/visibility state. The page keeps running
+totals of media time played and watch time in memory. It compares the current
+media source to detect when a player switches videos. These counters and source
+identifiers are not saved to disk or sent to an external service.
 
-It does not transmit information to external services, collect analytics, or store
+It does not transmit information to external services, collect analytics, or persist
 video titles, URLs, browsing history, or a viewing history. It has no accounts,
 advertisements, or external network requests.
 

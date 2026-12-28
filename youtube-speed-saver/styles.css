@@ -3,6 +3,7 @@
   --yss-dim: 0.78;
   --yss-mint: #70efc7;
   --yss-savings: var(--yss-mint);
+  --yss-spacing: 11px;
   position: fixed;
   z-index: 2147483647;
   transform: translateX(-50%);
@@ -10,7 +11,6 @@
   width: max-content;
   display: flex;
   align-items: center;
-  gap: 11px;
   padding: 6px 13px 6px 11px;
   color: #fff;
   background: rgb(13 16 21 / 90%);
@@ -27,7 +27,6 @@
   touch-action: none;
   cursor: grab;
   visibility: hidden;
-  transition: opacity 180ms ease;
 }
 
 #video-speed-saver-overlay.visible {
@@ -80,7 +79,11 @@
   mask: radial-gradient(closest-side, transparent 64%, black 72%);
 }
 
-#video-speed-saver-overlay .yss-metric + .yss-metric::before {
+#video-speed-saver-overlay .yss-details .yss-metric {
+  padding-left: var(--yss-spacing);
+}
+
+#video-speed-saver-overlay .yss-details .yss-metric::before {
   content: "";
   width: 3px;
   height: 3px;
@@ -107,9 +110,19 @@
   display: none;
 }
 
-/* Do not leave a full-width invisible hit target over the player when idle. */
-#video-speed-saver-overlay:not(.yss-all, .highlighted, .dragging, :focus-visible, :hover) .yss-metric + .yss-metric {
-  display: none;
+/* Clip the extra times as a unit so the countdown stays legible throughout. */
+#video-speed-saver-overlay .yss-details {
+  display: flex;
+  flex: none;
+  overflow: clip;
+  interpolate-size: allow-keywords;
+  width: 0;
+  opacity: 0;
+}
+
+#video-speed-saver-overlay:is(.yss-all, .highlighted, .dragging, :focus-visible, :hover) .yss-details {
+  width: max-content;
+  opacity: 1;
 }
 
 #video-speed-saver-overlay:is(.highlighted, .dragging, :focus-visible, :hover) {
@@ -119,19 +132,19 @@
 #video-speed-saver-overlay.yss-condensed {
   padding: 5px 8px;
   font-size: 12px;
-  gap: 7px;
+  --yss-spacing: 7px;
 }
 
 #video-speed-saver-overlay.yss-condensed .yss-actualWatch svg {
   display: block;
 }
 
-#video-speed-saver-overlay.yss-condensed .yss-metric + .yss-metric::before {
+#video-speed-saver-overlay.yss-condensed .yss-details .yss-metric::before {
   margin-right: 2px;
 }
 
-#video-speed-saver-overlay.yss-condensed .yss-metric + .yss-metric .yss-overlay-label,
-#video-speed-saver-overlay.yss-minimal .yss-metric + .yss-metric {
+#video-speed-saver-overlay.yss-condensed .yss-details .yss-overlay-label,
+#video-speed-saver-overlay.yss-minimal .yss-details {
   display: none;
 }
 
@@ -149,8 +162,16 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: no-preference) {
   #video-speed-saver-overlay {
-    transition: none;
+    transition: opacity 180ms ease;
+  }
+
+  #video-speed-saver-overlay .yss-details {
+    transition: width 220ms ease-in-out, opacity 110ms ease-out;
+  }
+
+  #video-speed-saver-overlay:is(.yss-all, .highlighted, .dragging, :focus-visible, :hover) .yss-details {
+    transition: width 280ms cubic-bezier(0.32, 0, 0.16, 1), opacity 160ms ease-out 105ms;
   }
 }

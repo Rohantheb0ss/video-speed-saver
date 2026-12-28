@@ -7,7 +7,9 @@ dependencies or external services unless required. Run `npm run check` and
 ## Manual Chrome Checks
 
 1. Load `youtube-speed-saver` unpacked, reload after edits, and refresh test tabs.
-2. Test 1x, 1.5x, 2x, and 0.5x. Seek and verify time left against the formulas.
+2. Play at 2x for 10 seconds, then return to 1x. Verify about 10 seconds saved.
+   Pause, seek in both directions and check that savings stay fixed. Play at 0.5x
+   to check that slower playback reduces savings. Compare the popup and overlay.
 3. Test direct navigation, in-page navigation, late metadata, and replaced videos.
 4. Check multiple visible/hidden players and cross-origin embedded videos.
 5. Hover or focus the countdown. Check that both show all three times. Change the rate

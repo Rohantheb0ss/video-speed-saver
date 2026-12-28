@@ -19,10 +19,13 @@ class Element {
     };
     this.offsetWidth = 350;
     this.offsetHeight = 36;
+    this.clientWidth = 0;
+    this.scrollWidth = 0;
     this.rect = { left: 100, top: 100, right: 900, bottom: 550, width: 800, height: 450 };
   }
   addEventListener(name, callback) { this.listeners.set(name, callback); }
   removeEventListener(name) { this.listeners.delete(name); }
+  emit(type) { this.listeners.get(type)?.({ type, currentTarget: this }); }
   setAttribute() {}
   append(element) {
     if (this.children.length) this.children.at(-1).nextElementSibling = element;
@@ -46,7 +49,7 @@ function contentHarness(settings = {}) {
     createElement: () => new Element(), createElementNS: () => new Element(), addEventListener() {}
   };
   const window = {
-    location: { href: "https://example.org/watch", protocol: "https:" },
+    location: new URL("https://example.org/watch"),
     innerWidth: 1200, innerHeight: 800,
     getComputedStyle: (element) => ({ display: "block", visibility: "visible", opacity: "1", ...element.style }),
     setTimeout: (callback, delay) => {
@@ -65,7 +68,7 @@ function contentHarness(settings = {}) {
     runtime: { onMessage: { addListener() {} }, sendMessage: (message, callback) => { reports.push(message); callback(); } }
   };
   const context = vm.createContext({
-    window, document, chrome, MutationObserver: class { observe() {} },
+    window, document, chrome, URL, MutationObserver: class { observe() {} },
     ResizeObserver: class { observe() {} disconnect() {} }
   });
   const source = fs.readFileSync(path.join(root, "content.js"), "utf8");
@@ -80,21 +83,23 @@ function contentHarness(settings = {}) {
   return { api: context.api, video, videos, reports, timers, window, document, change };
 }
 
-test("calculates full length, savings and remaining time from current progress", () => {
+test("only credits playback observed since detection, even when starting partway through", () => {
   const { api, video } = contentHarness();
   const media = video();
   const stats = api.calculateStats();
-  assert.equal(stats.actualWatchTime, 1120);
-  assert.equal(stats.savedTime, 560);
+  assert.equal(stats.actualWatchTime, 720);
+  assert.equal(stats.savedTime, 0);
   assert.equal(stats.timeLeft, 720);
-  assert.equal(stats.formatted.actualWatch, "18:40");
-  assert.equal(stats.formatted.savedPercent, "33.3%");
+  assert.equal(stats.formatted.actualWatch, "12:00");
+  assert.equal(stats.formatted.savedPercent, "0%");
   assert.equal(stats.progress, 600 / 1680);
   assert.equal(stats.playbackState, "Playing");
   media.playbackRate = 0.5;
-  assert.equal(api.calculateStats().savedTime, -1680);
+  assert.equal(api.calculateStats().savedTime, 0);
+  media.currentTime += 15;
+  assert.equal(api.calculateStats().savedTime, -15);
   assert.equal(api.calculateStats().formatted.savingsLabel, "added");
-  assert.equal(api.calculateStats().formatted.saved, "28:00");
+  assert.equal(api.calculateStats().formatted.saved, "0:15");
   media.currentTime = 9999;
   assert.equal(api.calculateStats().timeLeft, 0);
   assert.equal(api.calculateStats().progress, 1);
@@ -103,12 +108,122 @@ test("calculates full length, savings and remaining time from current progress",
   assert.equal(api.calculateStats().progress, 0);
 });
 
+test("ten minutes at 1x then ten at 2x saves five, even after returning to 1x", () => {
+  const { api, video, reports } = contentHarness();
+  const media = video({ duration: 1200, currentTime: 0, playbackRate: 1 });
+  api.initialize();
+  media.currentTime = 600;
+  media.playbackRate = 2;
+  media.emit("ratechange");
+  assert.equal(api.calculateStats().savedTime, 0);
+  assert.equal(api.calculateStats().actualWatchTime, 900);
+  assert.equal(api.calculateStats().timeLeft, 300);
+  media.currentTime = 900;
+  api.detectPlaybackRateChange();
+  assert.equal(reports.at(-1).stats.savedTime, 150);
+  assert.deepEqual(Array.from(api.state.overlayValues, value => value.textContent), ["2:30", "15:00", "2:30"]);
+  media.currentTime = 1200;
+  media.ended = true;
+  media.paused = true;
+  media.emit("ended");
+  media.playbackRate = 1;
+  media.emit("ratechange");
+  const stats = api.calculateStats();
+  assert.equal(stats.timeLeft, 0);
+  assert.equal(stats.actualWatchTime, 900);
+  assert.equal(stats.savedTime, 300);
+  assert.equal(stats.savedPercent, 25);
+});
+
+test("pauses, stalled playback, and seeks earn nothing; replays count only as played", () => {
+  const { api, video } = contentHarness();
+  const media = video({ currentTime: 0, playbackRate: 2 });
+  api.initialize();
+  media.currentTime = 60;
+  media.paused = true;
+  media.emit("pause");
+  assert.equal(api.calculateStats().savedTime, 30);
+  media.currentTime = 900;
+  media.emit("seeking");
+  media.emit("seeked");
+  assert.equal(api.state.overlayValues[0].textContent, "6:30");
+  media.paused = false;
+  media.emit("playing");
+  api.detectPlaybackRateChange();
+  assert.equal(api.calculateStats().savedTime, 30);
+  assert.equal(api.calculateStats().actualWatchTime, 420);
+  for (const destination of [1200, 0]) {
+    media.seeking = true;
+    media.currentTime = destination;
+    api.detectPlaybackRateChange();
+    media.emit("seeking");
+    media.seeking = false;
+    media.emit("seeked");
+    assert.equal(api.calculateStats().savedTime, 30);
+  }
+  media.currentTime = 20;
+  media.emit("timeupdate");
+  assert.equal(api.calculateStats().savedTime, 40);
+});
+
+test("rate changes while the overlay is off and slower playback update net savings", () => {
+  const { api, video, reports } = contentHarness({ youtubeSpeedSaverOverlayEnabled: false });
+  const media = video({ currentTime: 0, playbackRate: 2 });
+  api.initialize();
+  media.currentTime = 100;
+  media.playbackRate = 1;
+  media.emit("ratechange");
+  media.currentTime += 40;
+  media.playbackRate = 0.5;
+  media.emit("ratechange");
+  media.currentTime += 20;
+  api.detectPlaybackRateChange();
+  assert.equal(reports.at(-1).stats.savedTime, 30);
+  assert.equal(reports.at(-1).stats.savedPercent, 18.75);
+  media.currentTime += 35;
+  api.setOverlayEnabled(true);
+  assert.equal(api.calculateStats().savedTime, -5);
+  assert.equal(api.state.overlayValues[2].textContent, "0:05");
+  assert.equal(api.state.overlayValues[2].nextElementSibling.textContent, "added");
+});
+
+test("keeps separate totals across players and resets reused elements for new media", () => {
+  const { api, video, window } = contentHarness();
+  const first = video({ currentTime: 0, playbackRate: 2, currentSrc: "clip-a" });
+  api.initialize();
+  first.currentTime = 100;
+  first.emit("timeupdate");
+  first.style.display = "none";
+  const second = video({ currentTime: 0, playbackRate: 2 });
+  api.detectPlaybackRateChange();
+  assert.equal(api.calculateStats().savedTime, 0);
+  second.style.display = "none";
+  first.style.display = "block";
+  first.currentTime = 160;
+  api.detectPlaybackRateChange();
+  assert.equal(api.calculateStats().savedTime, 50);
+  first.currentSrc = "clip-b";
+  first.currentTime = 0;
+  api.detectPlaybackRateChange();
+  assert.equal(api.calculateStats().savedTime, 0);
+  first.currentTime = 80;
+  first.emit("timeupdate");
+  window.location.href += "?v=next";
+  api.detectPlaybackRateChange();
+  assert.equal(api.calculateStats().savedTime, 0);
+  first.currentTime += 60;
+  assert.equal(api.calculateStats().savedTime, 30);
+  first.emit("emptied");
+  assert.equal(api.calculateStats().savedTime, 0);
+});
+
 test("clock formatting handles hours, zero savings, pause and end", () => {
   const { api, video } = contentHarness();
   const media = video({ paused: true, playbackRate: 1, duration: 3661, currentTime: 3654 });
   const stats = api.calculateStats();
   assert.equal(stats.playbackState, "Paused");
-  assert.equal(stats.formatted.actualWatch, "1:01:01");
+  assert.equal(stats.formatted.original, "1:01:01");
+  assert.equal(stats.formatted.actualWatch, "0:07");
   assert.equal(stats.formatted.timeLeft, "0:07");
   assert.equal(stats.formatted.saved, "0:00");
   assert.equal(stats.formatted.savedPercent, "0%");
@@ -132,10 +247,10 @@ test("late metadata is detected and invalid metadata removes stale overlay", () 
   api.attachVideoListener();
   assert.equal(api.state.overlay, null);
   media.duration = 120;
-  media.listeners.get("loadedmetadata")();
+  media.emit("loadedmetadata");
   assert.equal(api.state.overlay.classList.contains("visible"), true);
   media.duration = Infinity;
-  media.listeners.get("durationchange")();
+  media.emit("durationchange");
   assert.equal(api.state.overlay, null);
 });
 
@@ -161,7 +276,7 @@ test("idle overlay refreshes remaining time and follows video position", () => {
   media.currentTime = 780;
   api.detectPlaybackRateChange();
   assert.deepEqual(Array.from(api.state.overlayValues, (value) => value.textContent), [
-    "10:00", "18:40", "9:20"
+    "10:00", "12:00", "1:00"
   ]);
   assert.equal(api.state.overlay.style["--yss-progress"], `${780 / 1680 * 100}%`);
   assert.equal(reports.at(-1).stats.timeLeft, 600);
@@ -170,6 +285,171 @@ test("idle overlay refreshes remaining time and follows video position", () => {
   assert.equal(api.state.overlay, null);
   api.setOverlayEnabled(true);
   assert.ok(api.state.overlay);
+});
+
+function shortsPlayer(settings) {
+  const harness = contentHarness(settings);
+  const { api, video, window, document } = harness;
+  window.location.href = "https://www.youtube.com/shorts/demo?feature=share";
+  const media = video({ rect: { left: 420, right: 780, top: 80, bottom: 720, width: 360, height: 640 } });
+  const obstacles = [];
+  const query = document.querySelectorAll;
+  document.querySelectorAll = selector => selector.includes("ytd-shorts") ? obstacles : query(selector);
+  api.initialize();
+  const { overlay, overlayDetails } = api.state;
+  overlay.offsetWidth = 100;
+  overlayDetails.scrollWidth = 190;
+  api.applyStoredOverlayPosition();
+  return { ...harness, media, obstacles, overlay, overlayDetails };
+}
+
+test("YouTube Shorts puts the idle and expanded timer outside the video, away from the sidebar", () => {
+  const { api, media, obstacles, overlay, overlayDetails } = shortsPlayer();
+  obstacles.push({ getBoundingClientRect: () => ({ left: 0, right: 72, width: 72, top: 0, bottom: 800 }) });
+  for (const width of [0, 80, 190, 100, 0]) {
+    overlayDetails.clientWidth = width;
+    overlay.offsetWidth = 100 + width;
+    api.applyStoredOverlayPosition();
+    const center = parseFloat(overlay.style.left);
+    assert.ok(center + overlay.offsetWidth / 2 < media.rect.left);
+    assert.ok(center - overlay.offsetWidth / 2 > 72);
+  }
+  assert.equal(overlay.style.top, "96px");
+});
+
+test("Shorts uses the right gap beyond the action buttons, then falls back if both sides are occupied", () => {
+  const { api, media, obstacles, overlay } = shortsPlayer();
+  obstacles.push({ getBoundingClientRect: () => ({ left: 0, right: 330, width: 330, top: 0, bottom: 800 }) });
+  api.applyStoredOverlayPosition();
+  assert.ok(parseFloat(overlay.style.left) - overlay.offsetWidth / 2 > media.rect.right + 64);
+  obstacles.push({ getBoundingClientRect: () => ({ left: 860, right: 1200, width: 340, top: 80, bottom: 800 }) });
+  api.applyStoredOverlayPosition();
+  assert.equal(overlay.style.left, "600px");
+});
+
+test("Shorts dragging does not move the regular timer, including during in-page navigation", () => {
+  const { api, window, overlay } = shortsPlayer({ youtubeSpeedSaverOverlayPosition: { xRatio: 0.5, yRatio: 0.5 } });
+  overlay.rect = { left: 304, top: 96, width: 100, height: 36 };
+  const event = { pointerId: 1, clientX: 354, clientY: 110, preventDefault() {}, stopPropagation() {} };
+  overlay.listeners.get("pointerdown")(event);
+  overlay.listeners.get("pointerup")({ ...event, clientY: 220 });
+  assert.equal(overlay.style.top, "206px");
+  for (const href of ["https://www.youtube.com/watch?v=demo", "https://notyoutube.com/shorts/demo"]) {
+    window.location.href = href;
+    api.detectPlaybackRateChange();
+    assert.equal(api.state.overlay.style.left, "600px");
+    assert.equal(api.state.overlay.style.top, "400px");
+  }
+  window.location.href = "https://www.youtube.com/shorts/next";
+  api.detectPlaybackRateChange();
+  assert.equal(api.state.overlay.style.top, "206px");
+  assert.ok(parseFloat(api.state.overlay.style.left) < 420);
+});
+
+test("narrow Shorts fallback keeps its position separate and respects reset", () => {
+  const { api, window, media, overlay, change } = shortsPlayer({
+    youtubeSpeedSaverOverlayPosition: { xRatio: 0.5, yRatio: 0.75 }
+  });
+  window.innerWidth = 400;
+  media.rect.left = 20;
+  media.rect.right = 380;
+  api.applyStoredOverlayPosition();
+  overlay.rect = { left: 150, top: 96, width: 100, height: 36 };
+  overlay.listeners.get("keydown")({ key: "ArrowDown", preventDefault() {}, stopPropagation() {} });
+  assert.equal(overlay.style.top, "108px");
+  assert.equal(api.state.overlayPosition.yRatio, 0.75);
+  change({ youtubeSpeedSaverShortsPosition: { newValue: undefined } }, "local");
+  assert.equal(overlay.style.top, "96px");
+});
+
+function fullscreenPlayer(position) {
+  const harness = contentHarness({ youtubeSpeedSaverOverlayPosition: position });
+  const { document, video, window } = harness;
+  window.innerWidth = 1920;
+  window.innerHeight = 1200;
+  const player = new Element();
+  player.rect = { left: 0, top: 0, width: 1920, height: 1200, right: 1920, bottom: 1200 };
+  const media = video({
+    rect: { ...player.rect, top: 60, bottom: 1140, height: 1080 },
+    videoWidth: 1920, videoHeight: 1080,
+    style: { objectFit: "contain", objectPosition: "50% 50%" }
+  });
+  player.contains = (node) => node === media;
+  document.fullscreenElement = player;
+  return { ...harness, media, player };
+}
+
+test("fullscreen centers a top timer in the bar and restores its position on exit", () => {
+  const { api, document, media } = fullscreenPlayer({ xRatio: 0.875, yRatio: 0.01 });
+  api.initialize();
+  const { overlay } = api.state;
+  assert.equal(overlay.style.top, "12px");
+  assert.equal(overlay.style.left, "1680px");
+  media.playbackRate = 2;
+  media.emit("ratechange");
+  assert.equal(overlay.style.top, "12px");
+  document.fullscreenElement = null;
+  api.detectPlaybackRateChange();
+  assert.equal(overlay.style.top, "70.8px");
+});
+
+test("fullscreen detects internal letterboxing and ignores cropped or too-small bars", () => {
+  const { api, media, player } = fullscreenPlayer();
+  media.rect = player.rect;
+  api.initialize();
+  const { overlay } = api.state;
+  assert.equal(overlay.style.top, "12px");
+  media.style.objectFit = "cover";
+  api.applyStoredOverlayPosition();
+  assert.equal(overlay.style.top, "16px");
+  media.style.objectFit = "contain";
+  media.style.objectPosition = "50% 0%";
+  api.applyStoredOverlayPosition();
+  assert.equal(overlay.style.top, "16px");
+  media.style.objectPosition = "50% 50%";
+  media.videoHeight = 1160;
+  api.applyStoredOverlayPosition();
+  assert.equal(overlay.style.top, "16px");
+});
+
+test("a lower timer stays put and can be dragged into the fullscreen bar", () => {
+  const { api, document, player } = fullscreenPlayer({ xRatio: 0.5, yRatio: 0.5 });
+  api.initialize();
+  const { overlay } = api.state;
+  assert.equal(overlay.style.top, "570px");
+  overlay.rect = { left: 785, top: 570, width: 350, height: 36 };
+  const event = { pointerId: 1, clientX: 960, clientY: 580, preventDefault() {}, stopPropagation() {} };
+  overlay.listeners.get("pointerdown")(event);
+  overlay.listeners.get("pointerup")({ ...event, clientY: 20 });
+  assert.equal(overlay.style.top, "10px");
+  document.fullscreenElement = null;
+  api.detectPlaybackRateChange();
+  assert.equal(overlay.style.top, "600px");
+  document.fullscreenElement = player;
+  api.detectPlaybackRateChange();
+  assert.equal(overlay.style.top, "10px");
+});
+
+test("narrow players reserve room for the full reveal at every transition width", () => {
+  const { api, video } = contentHarness();
+  const media = video();
+  media.rect.right = media.rect.left + 260;
+  api.attachVideoListener();
+  const { overlay, overlayDetails } = api.state;
+  // Full labels need 290px, condensed icons need 210px.
+  Object.defineProperty(overlayDetails, "scrollWidth", {
+    get: () => overlay.classList.contains("yss-condensed") ? 110 : 190
+  });
+  for (const width of [0, 55, 110, 55, 0]) {
+    overlayDetails.clientWidth = width;
+    overlay.offsetWidth = 100 + width;
+    api.applyStoredOverlayPosition();
+    assert.ok(overlay.classList.contains("yss-condensed"));
+    assert.equal(overlay.classList.contains("yss-minimal"), false);
+  }
+  media.rect.right = media.rect.left + 400;
+  api.applyStoredOverlayPosition();
+  assert.equal(overlay.classList.contains("yss-condensed"), false);
 });
 
 test("idle mode loads before rendering and responds to saved preference changes", () => {
@@ -181,7 +461,9 @@ test("idle mode loads before rendering and responds to saved preference changes"
   change({ youtubeSpeedSaverOverlayAll: { newValue: false } }, "local");
   assert.equal(overlay.classList.contains("yss-all"), false);
   media.playbackRate = 0.75;
-  media.listeners.get("ratechange")();
+  media.emit("ratechange");
+  media.currentTime += 30;
+  api.detectPlaybackRateChange();
   assert.equal(api.state.overlayValues[2].nextElementSibling.textContent, "added");
   change({ youtubeSpeedSaverOverlayAll: { newValue: true } }, "local");
   assert.ok(overlay.classList.contains("highlighted"));
@@ -195,11 +477,11 @@ test("rate changes restart the highlight timer and leave the overlay visible aft
   const { overlay } = api.state;
   assert.equal(overlay.classList.contains("highlighted"), false);
   media.playbackRate = 1.75;
-  media.listeners.get("ratechange")();
+  media.emit("ratechange");
   const firstTimer = api.state.highlightTimer;
   assert.ok(overlay.classList.contains("highlighted"));
   media.playbackRate = 2;
-  media.listeners.get("ratechange")();
+  media.emit("ratechange");
   assert.equal(timers.has(firstTimer), false);
   api.detectPlaybackRateChange();
   const { callback, delay } = timers.get(api.state.highlightTimer);
@@ -211,7 +493,9 @@ test("rate changes restart the highlight timer and leave the overlay visible aft
 
 test("popup tracks playback, time added, progress and lost video reports", () => {
   const { api, video } = contentHarness();
-  const media = video();
+  const media = video({ currentTime: 0 });
+  api.attachVideoListener();
+  media.currentTime = 600;
   const elements = {};
   const document = {
     getElementById(id) {
@@ -228,12 +512,15 @@ test("popup tracks playback, time added, progress and lost video reports", () =>
   assert.equal(elements["yss-progress"].value, 600 / 1680);
   assert.equal(elements["yss-time-left"].textContent, "12:00");
   assert.equal(elements["yss-saved-percent"].textContent, "33.3% saved");
-  media.paused = true;
   media.playbackRate = 0.5;
+  media.emit("ratechange");
+  media.currentTime += 400;
+  media.paused = true;
+  media.emit("pause");
   popup.showStats(api.calculateStats());
   assert.equal(elements["yss-playback"].textContent, "Paused");
   assert.equal(elements["yss-saved-label"].textContent, "Time added");
-  assert.equal(elements["yss-saved-percent"].textContent, "100% added");
+  assert.equal(elements["yss-saved-percent"].textContent, "20% added");
   popup.showStats({ detected: false });
   assert.equal(elements["yss-popup-stats"].hidden, true);
   assert.equal(elements["yss-status"].hidden, true);

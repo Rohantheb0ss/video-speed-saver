@@ -3,49 +3,32 @@
 See the [project README](https://github.com/Rohantheb0ss/video-speed-saver#readme)
 and [privacy details](https://github.com/Rohantheb0ss/video-speed-saver/blob/main/PRIVACY.md).
 
-Video Speed Saver is a Chrome Extension Manifest V3 project that shows how much time you save by watching an HTML video at the current playback speed.
-
-The extension reads the native HTML video element:
-
-```js
-const video = document.querySelector("video");
-const duration = video.duration;
-const speed = video.playbackRate;
-```
-
-The overlay shows a countdown and progress ring. Hover, focus, tap, or change playback speed to reveal the new total watch length and time saved. Choose **All three** in the popup to keep these details visible when idle. The popup also shows playback status, original duration, and the percentage of time saved. The extension keeps checking for late-loading and reused video elements.
+Video Speed Saver tracks time saved as you watch HTML videos, even if you change speeds.
+Hover, focus, tap, or change playback speed to reveal your estimated total watch time
+and savings so far. Choose **All three** in the popup to keep these details visible
+when idle. The popup also shows playback status, original duration, and savings as a
+percentage of the video time actually played.
 
 ## Install
 
-1. Extract the release ZIP to a folder you will keep.
+1. Extract **video-speed-saver-1.3.0.zip** to a folder you will keep. Chrome loads the extension from there.
 2. Open `chrome://extensions` in desktop Chrome and enable **Developer mode**.
 3. Click **Load unpacked** and select this folder, which contains `manifest.json`.
 4. Refresh open video tabs. Play a video and hover over the countdown to see all three times.
 
 To update, replace the extension files in the same folder, click **Reload** on
 Video Speed Saver at `chrome://extensions`, then refresh your video tabs.
+Check that the extension card shows version **1.3.0**.
 
-## Formula
+## How time is counted
 
-The extension uses:
+**Left** estimates the remaining time at the current speed. **Total** adds the time
+already spent watching. **Saved** compares the segments you played with how long
+they would have taken at 1x. Pauses, buffering and skipped sections earn no savings.
 
-```txt
-actual_watch_time = video_duration / playback_speed
-time_left = (video_duration - current_video_time) / playback_speed
-time_saved = video_duration - actual_watch_time
-saved_percent = (1 - 1 / playback_speed) * 100
-```
-
-Example at `1.5x` for a `28m 00s` video:
-
-```txt
-New length: 18:40
-Time left: calculated from current video progress
-Saved: 9:20
-Saved %: 33.3%
-```
-
-At `1x`, time saved is shown as `0:00`.
+For example, playing 10 minutes at 1x and the next 10 minutes at 2x takes
+15 minutes, saving 5 minutes. Switching back to 1x keeps those savings.
+Tracking begins on detection and resets on a new video or page reload.
 
 ## Known Limitations
 
@@ -53,4 +36,4 @@ At `1x`, time saved is shown as `0:00`.
 - Browser-internal pages like `chrome://` pages cannot run extension content scripts.
 - Live streams and videos with unavailable, `NaN`, or infinite duration are shown as `No video detected.`
 - Sites with custom, DRM-only, canvas-based, or closed shadow DOM players may not expose a readable HTML video element.
-- Playback speeds below `1x` show time added instead of time saved.
+- Slower playback offsets savings. A negative balance is shown as time added.

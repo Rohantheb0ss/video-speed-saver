@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- Track time saved at each speed as you watch. Pauses, buffering, and skipped sections earn no savings.
+- Estimate total watch time from time already spent watching plus time left at the current speed.
+- Expand and collapse the overlay smoothly, respecting reduced-motion settings.
+- Move the timer into the upper black bar in fullscreen players when there is room.
+- Place the timer beside YouTube Shorts when possible and remember its position separately.
+
 ## 1.2.0
 
 - Show a dimmed countdown and progress ring that expand on hover, focus, tap, or speed change.

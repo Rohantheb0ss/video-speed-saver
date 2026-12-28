@@ -12,10 +12,16 @@
   const STORAGE_KEY_OVERLAY_PERSISTENT = "youtubeSpeedSaverOverlayPersistent";
   const STORAGE_KEY_OVERLAY_ALL = "youtubeSpeedSaverOverlayAll";
   const STORAGE_KEY_OVERLAY_POSITION = "youtubeSpeedSaverOverlayPosition";
+  const STORAGE_KEY_SHORTS_POSITION = "youtubeSpeedSaverShortsPosition";
   const OVERLAY_STATS = [
     ["timeLeft", "left"],
     ["actualWatch", "total"],
     ["saved", "saved"]
+  ];
+  const sessions = new WeakMap();
+  const PLAYBACK_EVENTS = [
+    "timeupdate", "playing", "pause", "ended", "seeking", "seeked",
+    "emptied", "loadstart", "durationchange", "loadedmetadata", "ratechange"
   ];
 
   const state = {
@@ -27,10 +33,13 @@
     lastUrl: window.location.href,
     observer: null,
     overlay: null,
+    overlayBounds: null,
+    overlayDetails: null,
     overlayEnabled: true,
     overlayPersistent: false,
     overlayAll: false,
     overlayPosition: null,
+    shortsPosition: null,
     overlayResizeObserver: null,
     overlayValues: [],
     renderTimer: null
@@ -119,8 +128,58 @@
 
     return {
       xRatio: clamp(position.xRatio, 0, 1),
-      yRatio: clamp(position.yRatio, 0, 1)
+      yRatio: clamp(position.yRatio, 0, 1),
+      letterboxYRatio: Number.isFinite(position.letterboxYRatio)
+        ? clamp(position.letterboxYRatio, 0, 1)
+        : null
     };
+  }
+
+  function samplePlayback(video, eventType) {
+    if (eventType === "emptied" || eventType === "loadstart") {
+      sessions.delete(video);
+      return;
+    }
+
+    let session = sessions.get(video);
+    if (!session || session.source !== video.currentSrc) {
+      session = { source: video.currentSrc, played: 0, watched: 0, position: video.currentTime, running: false };
+      sessions.set(video, session);
+    }
+
+    // The media clock stops during buffering. A seek moves it without playing
+    // the intervening content, so start a new interval at the destination.
+    const seeking = video.seeking || eventType === "seeking";
+    const position = video.currentTime;
+    const delta = position - session.position;
+    if (!seeking && eventType !== "seeked" && session.running && delta > 0 && Number.isFinite(delta)) {
+      // A ratechange event exposes the new rate, but the interval just ended at the old one.
+      session.played += delta;
+      session.watched += delta / session.rate;
+    }
+    session.position = position;
+    session.rate = video.playbackRate;
+    session.running = !video.paused && !video.ended && !seeking &&
+      isValidPositiveNumber(video.duration) && isValidPositiveNumber(session.rate);
+    return session;
+  }
+
+  function handlePlaybackEvent(event) {
+    const video = state.currentVideo;
+    if (!video) {
+      return;
+    }
+    samplePlayback(video, event.type);
+    if (event.type === "timeupdate" || event.type === "seeking" || event.type === "loadstart") {
+      return;
+    }
+    if (event.type === "ratechange") {
+      state.lastPlaybackRate = video.playbackRate;
+      highlightOverlay();
+    } else {
+      updateOverlayMessage();
+    }
+    reportStats();
   }
 
   function calculateStats() {
@@ -141,12 +200,12 @@
       return getNoVideoStats();
     }
 
-    const actualWatchTime = duration / speed;
+    const { played, watched } = samplePlayback(video);
     const elapsedTime = Math.min(Math.max(currentTime, 0), duration);
     const timeLeft = (duration - elapsedTime) / speed;
-    const rawSavedTime = duration - actualWatchTime;
-    const savedTime = speed === 1 ? 0 : rawSavedTime;
-    const savedPercent = speed === 1 ? 0 : (1 - 1 / speed) * 100;
+    const actualWatchTime = watched + timeLeft;
+    const savedTime = played - watched;
+    const savedPercent = played > 0 ? savedTime / played * 100 : 0;
 
     return {
       actualWatchTime,
@@ -198,6 +257,9 @@
     overlay.addEventListener("pointerdown", handleOverlayPointerDown);
     overlay.addEventListener("keydown", handleOverlayKeyDown);
 
+    const details = document.createElement("span");
+    details.className = "yss-details";
+    state.overlayDetails = details;
     state.overlayValues = OVERLAY_STATS.map(([key, label]) => {
       const metric = document.createElement("span");
       metric.className = `yss-metric yss-${key}`;
@@ -220,12 +282,18 @@
       value.className = "yss-overlay-value";
       metric.append(value);
       metric.append(caption);
-      overlay.append(metric);
+      const parent = key === "timeLeft" ? overlay : details;
+      parent.append(metric);
       return value;
     });
+    overlay.append(details);
 
-    // Re-clamp the expanded pill immediately when hovering near a video edge.
-    state.overlayResizeObserver = new ResizeObserver(applyStoredOverlayPosition);
+    // Keep the moving edge inside the player without remeasuring all layout modes per frame.
+    state.overlayResizeObserver = new ResizeObserver(() => {
+      if (state.overlay === overlay && !state.drag && state.overlayBounds) {
+        positionOverlay(state.overlayBounds);
+      }
+    });
     state.overlayResizeObserver.observe(overlay);
     return overlay;
   }
@@ -254,6 +322,75 @@
     return state.overlay;
   }
 
+  function getFullscreenTopBar(video, rect) {
+    const player = document.fullscreenElement;
+    if (!player || player === video || !player.contains(video)) {
+      return null;
+    }
+
+    // Some players center a smaller video element; others letterbox inside it.
+    const frame = player.getBoundingClientRect();
+    const top = Math.max(0, frame.top);
+    let pictureTop = rect.top;
+    const style = window.getComputedStyle(video);
+    if (style.objectFit === "contain" && video.videoWidth && video.videoHeight) {
+      const extra = Math.max(0, rect.height - rect.width * video.videoHeight / video.videoWidth);
+      const vertical = style.objectPosition.split(" ")[1];
+      if (vertical?.endsWith("%")) {
+        pictureTop += extra * clamp(parseFloat(vertical) / 100, 0, 1);
+      }
+    }
+
+    const height = pictureTop - top;
+    return height >= state.overlay.offsetHeight ? { top, height } : null;
+  }
+
+  function getShortsBounds(bounds, compactWidth, expandedWidth) {
+    const { hostname, pathname } = window.location;
+    const isShorts = /(^|\.)youtube\.com$/i.test(hostname) && /^\/shorts(?:\/|$)/.test(pathname);
+    if (document.fullscreenElement || !isShorts) {
+      return bounds;
+    }
+
+    const videoRight = bounds.left + bounds.width;
+    let leftStart = 0;
+    // Leave room for the vertical like, comment and share controls.
+    let rightStart = videoRight + 64;
+    let rightEnd = window.innerWidth;
+    const obstacles = document.querySelectorAll(
+      "ytd-mini-guide-renderer, ytd-guide-renderer, ytd-shorts #actions, " +
+      "ytd-shorts ytd-engagement-panel-section-list-renderer, " +
+      "ytd-shorts #navigation-button-up, ytd-shorts #navigation-button-down"
+    );
+    for (const element of obstacles) {
+      const rect = element.getBoundingClientRect();
+      if (!rect.width || rect.bottom <= bounds.top || rect.top >= bounds.top + bounds.height) {
+        continue;
+      }
+      if (rect.right <= bounds.left) {
+        leftStart = Math.max(leftStart, rect.right);
+      } else if (rect.left >= videoRight) {
+        if (rect.left <= rightStart) {
+          rightStart = Math.max(rightStart, rect.right);
+        } else {
+          rightEnd = Math.min(rightEnd, rect.left);
+        }
+      }
+    }
+
+    const leftWidth = bounds.left - leftStart - OVERLAY_POSITION_PADDING;
+    const rightWidth = rightEnd - rightStart;
+    const padding = 2 * OVERLAY_POSITION_PADDING;
+    // Prefer the left if the entire reveal fits. Otherwise use the wider gap.
+    if (Math.max(leftWidth, rightWidth) < compactWidth + padding) {
+      return { ...bounds, shorts: true };
+    }
+    if (leftWidth >= expandedWidth + padding || leftWidth >= rightWidth) {
+      return { ...bounds, shorts: true, side: "left", left: leftStart, width: leftWidth };
+    }
+    return { ...bounds, shorts: true, side: "right", left: rightStart, width: rightWidth };
+  }
+
   function getOverlayPositionBounds() {
     if (!state.overlay) {
       return null;
@@ -265,8 +402,10 @@
     }
     const rect = video.getBoundingClientRect();
     const left = Math.max(0, rect.left);
-    const top = Math.max(0, rect.top);
+    const bar = getFullscreenTopBar(video, rect);
+    const top = bar ? bar.top : Math.max(0, rect.top);
     return {
+      bar,
       height: Math.max(0, Math.min(window.innerHeight, rect.bottom) - top),
       left,
       top,
@@ -287,9 +426,12 @@
       OVERLAY_POSITION_PADDING + halfWidth,
       bounds.width - OVERLAY_POSITION_PADDING - halfWidth
     );
+    const topPadding = bounds.bar
+      ? Math.min(OVERLAY_POSITION_PADDING, (bounds.bar.height - overlayHeight) / 2)
+      : OVERLAY_POSITION_PADDING;
     const clampedTop = clamp(
       top,
-      OVERLAY_POSITION_PADDING,
+      topPadding,
       bounds.height - OVERLAY_POSITION_PADDING - overlayHeight
     );
 
@@ -312,28 +454,43 @@
       return;
     }
 
-    const available = Math.max(0, bounds.width - 2 * OVERLAY_POSITION_PADDING);
     const overlay = state.overlay;
-    overlay.style.maxWidth = `${available}px`;
-    // Measure the actual rendered text, including hour-long and zoomed timers.
+    const details = state.overlayDetails;
+    // Account for the clipped part even at rest so the layout stays stable during the reveal.
     overlay.classList.remove("yss-condensed", "yss-minimal", "yss-tiny", "yss-no-space");
-    if (overlay.scrollWidth > overlay.clientWidth) {
+    const compactWidth = overlay.offsetWidth - details.clientWidth;
+    const expandedWidth = compactWidth + details.scrollWidth;
+    const placement = getShortsBounds(bounds, compactWidth, expandedWidth);
+    state.overlayBounds = placement;
+    const available = Math.max(0, placement.width - 2 * OVERLAY_POSITION_PADDING);
+    if (expandedWidth > available) {
       overlay.classList.add("yss-condensed");
-      if (overlay.scrollWidth > overlay.clientWidth) {
+      if (overlay.offsetWidth + details.scrollWidth - details.clientWidth > available) {
         overlay.classList.add("yss-minimal");
       }
     }
-    if (overlay.scrollWidth > overlay.clientWidth) {
+    if (overlay.offsetWidth > available) {
       overlay.classList.add("yss-tiny");
     }
-    if (overlay.scrollWidth > overlay.clientWidth || overlay.offsetHeight > bounds.height) {
+    if (overlay.offsetWidth > available || overlay.offsetHeight > bounds.height) {
       overlay.classList.add("yss-no-space");
     }
-    setOverlayPositionPixels(
-      state.overlayPosition ? state.overlayPosition.xRatio * bounds.width : bounds.width / 2,
-      state.overlayPosition ? state.overlayPosition.yRatio * bounds.height : 16,
-      bounds
-    );
+    positionOverlay(placement);
+  }
+
+  function positionOverlay(bounds) {
+    const saved = bounds.shorts ? state.shortsPosition : state.overlayPosition;
+    // Anchor to the edge nearest the Short so the pill grows away from the picture.
+    const defaultX = bounds.side === "left" ? 1 : bounds.side === "right" ? 0 : 0.5;
+    let top = saved ? saved.yRatio * bounds.height : 16;
+    if (bounds.bar) {
+      if (saved?.letterboxYRatio != null) {
+        top = saved.letterboxYRatio * bounds.height;
+      } else if (!saved || saved.yRatio <= 0.05) {
+        top = (bounds.bar.height - state.overlay.offsetHeight) / 2;
+      }
+    }
+    setOverlayPositionPixels((saved?.xRatio ?? defaultX) * bounds.width, top, bounds);
   }
 
   function saveOverlayPosition(centerX, top, bounds) {
@@ -341,9 +498,16 @@
       return;
     }
 
+    const yRatio = top / bounds.height;
+    if (bounds.shorts) {
+      state.shortsPosition = { xRatio: centerX / bounds.width, yRatio };
+      chrome.storage.local.set({ [STORAGE_KEY_SHORTS_POSITION]: state.shortsPosition });
+      return;
+    }
     state.overlayPosition = {
       xRatio: centerX / bounds.width,
-      yRatio: top / bounds.height
+      yRatio: bounds.bar ? (state.overlayPosition?.yRatio ?? 16 / bounds.height) : yRatio,
+      letterboxYRatio: bounds.bar ? yRatio : null
     };
 
     chrome.storage.local.set({
@@ -372,6 +536,8 @@
       state.overlayResizeObserver = null;
       state.overlay.remove();
       state.overlay = null;
+      state.overlayDetails = null;
+      state.overlayBounds = null;
       state.overlayValues = [];
     }
     state.drag = null;
@@ -439,7 +605,7 @@
     if (!Object.hasOwn(offsets, event.key) || state.drag) {
       return;
     }
-    const bounds = getOverlayPositionBounds();
+    const bounds = state.overlayBounds;
     if (!bounds) {
       return;
     }
@@ -460,8 +626,7 @@
       return;
     }
 
-    const bounds = getOverlayPositionBounds();
-    if (!bounds) {
+    if (!state.overlayBounds) {
       return;
     }
 
@@ -473,6 +638,7 @@
     }
     state.overlay.classList.add("dragging");
     applyStoredOverlayPosition();
+    const bounds = state.overlayBounds;
     const rect = state.overlay.getBoundingClientRect();
 
     state.drag = {
@@ -549,15 +715,6 @@
     }, 100);
   }
 
-  function handleRateChange() {
-    if (!state.currentVideo) {
-      return;
-    }
-
-    state.lastPlaybackRate = state.currentVideo.playbackRate;
-    highlightOverlay();
-  }
-
   function attachVideoListener() {
     if (!isSupportedPage()) {
       detachVideoListener();
@@ -576,10 +733,10 @@
 
     if (state.currentVideo) {
       state.lastPlaybackRate = state.currentVideo.playbackRate;
-      state.currentVideo.addEventListener("durationchange", updateOverlayMessage);
-      state.currentVideo.addEventListener("loadedmetadata", updateOverlayMessage);
-      state.currentVideo.addEventListener("playing", updateOverlayMessage);
-      state.currentVideo.addEventListener("ratechange", handleRateChange);
+      samplePlayback(state.currentVideo);
+      for (const type of PLAYBACK_EVENTS) {
+        state.currentVideo.addEventListener(type, handlePlaybackEvent);
+      }
       updateOverlayMessage();
     }
   }
@@ -589,10 +746,13 @@
       return;
     }
 
-    state.currentVideo.removeEventListener("durationchange", updateOverlayMessage);
-    state.currentVideo.removeEventListener("loadedmetadata", updateOverlayMessage);
-    state.currentVideo.removeEventListener("playing", updateOverlayMessage);
-    state.currentVideo.removeEventListener("ratechange", handleRateChange);
+    const session = sessions.get(state.currentVideo);
+    if (session) {
+      session.running = false;
+    }
+    for (const type of PLAYBACK_EVENTS) {
+      state.currentVideo.removeEventListener(type, handlePlaybackEvent);
+    }
     state.currentVideo = null;
     state.lastPlaybackRate = null;
   }
@@ -619,6 +779,11 @@
 
   function handleNavigationChange() {
     if (window.location.href !== state.lastUrl) {
+      const previous = new URL(state.lastUrl);
+      const next = new URL(window.location.href);
+      if (previous.pathname !== next.pathname || previous.searchParams.get("v") !== next.searchParams.get("v")) {
+        sessions.delete(state.currentVideo);
+      }
       state.lastUrl = window.location.href;
       detachVideoListener();
       removeOverlay();
@@ -679,12 +844,14 @@
       [STORAGE_KEY_OVERLAY_ENABLED]: true,
       [STORAGE_KEY_OVERLAY_PERSISTENT]: false,
       [STORAGE_KEY_OVERLAY_ALL]: false,
+      [STORAGE_KEY_SHORTS_POSITION]: null,
       [STORAGE_KEY_OVERLAY_POSITION]: null
     }, (result) => {
       state.overlayEnabled = result[STORAGE_KEY_OVERLAY_ENABLED] !== false;
       state.overlayPersistent = result[STORAGE_KEY_OVERLAY_PERSISTENT] === true;
       state.overlayAll = result[STORAGE_KEY_OVERLAY_ALL] === true;
       state.overlayPosition = sanitizeOverlayPosition(result[STORAGE_KEY_OVERLAY_POSITION]);
+      state.shortsPosition = sanitizeOverlayPosition(result[STORAGE_KEY_SHORTS_POSITION]);
       startObservers();
       attachVideoListener();
       reportStats();
@@ -721,6 +888,10 @@
 
     if (changes[STORAGE_KEY_OVERLAY_POSITION]) {
       state.overlayPosition = sanitizeOverlayPosition(changes[STORAGE_KEY_OVERLAY_POSITION].newValue);
+      applyStoredOverlayPosition();
+    }
+    if (changes[STORAGE_KEY_SHORTS_POSITION]) {
+      state.shortsPosition = sanitizeOverlayPosition(changes[STORAGE_KEY_SHORTS_POSITION].newValue);
       applyStoredOverlayPosition();
     }
   });

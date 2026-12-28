@@ -5,17 +5,17 @@
 
 <img src="youtube-speed-saver/icons/speed-saver-128.png" width="80" height="80" alt="Video Speed Saver icon">
 
-A lightweight Chrome extension showing adjusted video length, time saved, and
-time left at the current playback rate. Supports visible HTML videos on HTTP/HTTPS
+A lightweight Chrome extension that tracks time saved across playback speed changes
+and estimates your remaining and total watch time. Supports visible HTML videos on HTTP/HTTPS
 websites and embedded frames.
 
 ```text
-12:00 left   ·   18:40 total   ·   9:20 saved
+2:30 left   ·   15:00 total   ·   2:30 saved
 ```
 
 ## Install
 
-1. Open the [latest release](https://github.com/Rohantheb0ss/video-speed-saver/releases/latest) and download **video-speed-saver-1.2.0.zip** under **Assets**, not **Source code**.
+1. Download [video-speed-saver-1.3.0.zip](https://github.com/Rohantheb0ss/video-speed-saver/releases/download/v1.3.0/video-speed-saver-1.3.0.zip) from the [release page](https://github.com/Rohantheb0ss/video-speed-saver/releases/tag/v1.3.0). Skip the **Source code** archives.
 2. Extract the ZIP to a folder you will keep. Chrome loads the extension from that folder.
 3. Open `chrome://extensions` in desktop Chrome and enable **Developer mode**.
 4. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
@@ -31,29 +31,39 @@ This is an unpacked developer installation, not a Chrome Web Store listing.
 
 ## Features
 
-- Full-video length at the current rate, estimated savings, and remaining watch time.
+- Tracks net time saved so far, even if you change speed or hide the overlay.
 - Selects a visible video, favoring a playing one when multiple players exist.
 - Rechecks every second and responds to metadata, playback, and navigation events.
 - Popup selects the highest-ranked recent video report across frames.
 - A dimmed countdown and progress ring show how much viewing time remains.
 - Hover, focus, or tap to see all three times. Speed changes show them for 2.5 seconds.
+- The timer expands and collapses smoothly unless reduced motion is enabled.
+- In supported fullscreen players, the timer can use the black bar above the picture.
 - In the popup, set **Idle view** to **Time left** or **All three** and adjust **Brighter when idle**.
-- Drag the overlay or focus it and use the arrow keys. **Reset position** returns it to the top center.
+- YouTube Shorts uses open space beside the video when available, with a separate saved position.
+- Drag the overlay or focus it and use the arrow keys. **Reset position** restores both default positions.
 - Narrow players use icons in place of labels, then just the countdown if needed.
 
 ## Calculations
 
 ```text
-New length = duration / playback rate
-Saved      = duration - new length
-Time left  = max(0, duration - current position) / playback rate
-Saved %    = (1 - 1 / playback rate) * 100
+Played    = sum of video seconds actually played
+Watched   = sum of each played segment's seconds / its playback rate
+Left      = (duration - current position) / current playback rate
+Total     = watched + left
+Saved     = played - watched
+Saved %   = saved / played * 100 (zero before playback)
 ```
 
-For a 28-minute video at 1.5x, new length is 18m 40s and savings are 9m 20s.
-At a video position of 10 minutes, time left is 12m. Estimates assume the current
-rate; savings describe the full video, not a history of time actually watched.
-Slower rates show **time added** instead of negative savings. Pausing freezes the remaining-time estimate.
+Watch the first 10 minutes of a 20-minute video at 1x and the rest at 2x.
+At the 15-minute mark, you have saved 2:30 and have 2:30 left. At the end
+you have spent 15:00 watching and saved 5:00 (25%). Returning to 1x keeps
+what you saved. Slower playback offsets savings and can result in **time added**.
+
+Tracking starts when the player is detected, not at the start of a resumed video.
+Pauses, buffering and skipped sections don't count. Replayed sections count when
+you watch them again. Only the remaining time is projected at the current speed.
+The counters stay in memory for the current video and reset on a new video or page reload.
 
 ## Permissions And Privacy
 
