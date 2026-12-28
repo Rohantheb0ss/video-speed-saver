@@ -1,7 +1,7 @@
 # Video Speed Saver
 
-See the [project README](../README.md) for full setup, compatibility, development,
-and [privacy details](../PRIVACY.md). Load this folder as the unpacked extension.
+See the [project README](https://github.com/Rohantheb0ss/video-speed-saver#readme)
+and [privacy details](https://github.com/Rohantheb0ss/video-speed-saver/blob/main/PRIVACY.md).
 
 Video Speed Saver is a Chrome Extension Manifest V3 project that shows how much time you save by watching an HTML video at the current playback speed.
 
@@ -17,11 +17,13 @@ The overlay shows a countdown and progress ring. Hover, focus, tap, or change pl
 
 ## Install
 
-1. Open `chrome://extensions` in Chrome.
-2. Enable **Developer Mode**.
-3. Click **Load unpacked**.
-4. Select this extension folder.
-5. Open a page with a standard HTML video and change the video playback speed.
+1. Extract the release ZIP to a folder you will keep.
+2. Open `chrome://extensions` in desktop Chrome and enable **Developer mode**.
+3. Click **Load unpacked** and select this folder, which contains `manifest.json`.
+4. Refresh open video tabs. Play a video and hover over the countdown to see all three times.
+
+To update, replace the extension files in the same folder, click **Reload** on
+Video Speed Saver at `chrome://extensions`, then refresh your video tabs.
 
 ## Formula
 

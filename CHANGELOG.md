@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Show a dimmed countdown and progress ring that expand on hover, focus, tap, or speed change.
 - Add a choice of idle views and keyboard positioning. Keep existing brightness and position settings.

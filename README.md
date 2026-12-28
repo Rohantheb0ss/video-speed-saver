@@ -15,14 +15,17 @@ websites and embedded frames.
 
 ## Install
 
-1. Download this repository as a ZIP and extract it, or clone it with Git.
-2. Open `chrome://extensions` and enable **Developer mode**.
-3. Click **Load unpacked**, then select the **youtube-speed-saver** folder inside this repository.
-4. Refresh existing video tabs and allow site access where needed.
-5. Open a video. Click the extension icon for stats and overlay settings.
+1. Open the [latest release](https://github.com/Rohantheb0ss/video-speed-saver/releases/latest) and download **video-speed-saver-1.2.0.zip** under **Assets**, not **Source code**.
+2. Extract the ZIP to a folder you will keep. Chrome loads the extension from that folder.
+3. Open `chrome://extensions` in desktop Chrome and enable **Developer mode**.
+4. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
+5. Refresh open video tabs. Play a video and hover over the countdown to see all three times.
 
-No build step, dependency installation, or account is needed. The historical
-extension folder name is retained for existing unpacked installations.
+**Updating an existing install?** Replace the extension files in the same folder,
+click **Reload** on Video Speed Saver at `chrome://extensions`, then refresh your video tabs.
+
+**Installing from source?** Select the **youtube-speed-saver** folder inside the repository
+instead of the repository root. No build step, dependency installation, or account is needed.
 
 This is an unpacked developer installation, not a Chrome Web Store listing.
 
