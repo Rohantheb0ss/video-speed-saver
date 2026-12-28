@@ -9,9 +9,15 @@ A lightweight Chrome extension that tracks time saved across playback speed chan
 and estimates your remaining and total watch time. Supports visible HTML videos on HTTP/HTTPS
 websites and embedded frames.
 
-```text
-2:30 left   ·   15:00 total   ·   2:30 saved
-```
+## Screenshots
+
+Hover over the countdown or change playback speed to see all three times.
+Open the extension popup for a breakdown and overlay settings.
+
+<p align="center">
+  <img src="docs/screenshots/overlay.png" width="450" alt="Compact video overlay with 2:30 left, then expanded to show 15:00 total and 2:30 saved">
+  <img src="docs/screenshots/popup.png" width="324" alt="Extension popup showing 16.7% saved, watch times and overlay settings">
+</p>
 
 ## Install
 
