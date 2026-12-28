@@ -10,7 +10,7 @@ time left at the current playback rate. Supports visible HTML videos on HTTP/HTT
 websites and embedded frames.
 
 ```text
-New length 18m 40s | Saved 9m 20s | Left 12m 00s
+12:00 left   ·   18:40 total   ·   9:20 saved
 ```
 
 ## Install
@@ -32,8 +32,11 @@ This is an unpacked developer installation, not a Chrome Web Store listing.
 - Selects a visible video, favoring a playing one when multiple players exist.
 - Rechecks every second and responds to metadata, playback, and navigation events.
 - Popup selects the highest-ranked recent video report across frames.
-- Toast appears on detection or rate changes; persistent mode keeps it visible.
-- Drag the overlay to move it; settings and position are saved locally.
+- A dimmed countdown and progress ring show how much viewing time remains.
+- Hover, focus, or tap to see all three times. Speed changes show them for 2.5 seconds.
+- In the popup, set **Idle view** to **Time left** or **All three** and adjust **Brighter when idle**.
+- Drag the overlay or focus it and use the arrow keys. **Reset position** returns it to the top center.
+- Narrow players use icons in place of labels, then just the countdown if needed.
 
 ## Calculations
 
@@ -47,7 +50,7 @@ Saved %    = (1 - 1 / playback rate) * 100
 For a 28-minute video at 1.5x, new length is 18m 40s and savings are 9m 20s.
 At a video position of 10 minutes, time left is 12m. Estimates assume the current
 rate; savings describe the full video, not a history of time actually watched.
-Slower rates produce negative savings. Pausing freezes the remaining-time estimate.
+Slower rates show **time added** instead of negative savings. Pausing freezes the remaining-time estimate.
 
 ## Permissions And Privacy
 
@@ -65,7 +68,7 @@ reports are held briefly in service-worker memory. See [PRIVACY.md](PRIVACY.md).
 - Live streams and videos without finite positive duration cannot produce estimates.
 - Shadow-root videos, canvas players, and some custom players are not supported.
 - DOM overlays cannot appear over native video fullscreen or Picture-in-Picture; container fullscreen can work.
-- Each frame manages its own overlay, so separate frames can each show a toast.
+- Each frame manages its own overlay, so separate frames can each show a countdown.
 - Hidden/offscreen videos are ignored. Background tabs can be throttled; popup reports may take a second to refresh.
 - Site CSS and unusual transformed containers may affect overlay placement.
 
@@ -91,8 +94,8 @@ youtube-speed-saver/   Load this folder as the extension
   content.js          Detection, timing, overlay, dragging
   background.js       Recent frame reports and popup selection
   popup.*             Popup stats and settings
-  styles.css          Overlay and popup styles
-  icons/              PNG icons
+  styles.css          On-video overlay styles
+  icons/              PNG icons and Lucide license
 tests/                Dependency-free regression tests
 .github/workflows/    Automated checks
 ```
@@ -100,3 +103,4 @@ tests/                Dependency-free regression tests
 ## License
 
 [MIT](LICENSE). Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+The interface uses [Lucide icons](youtube-speed-saver/icons/LUCIDE-LICENSE.txt).

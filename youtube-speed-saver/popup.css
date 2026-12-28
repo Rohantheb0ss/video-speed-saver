@@ -1,0 +1,287 @@
+:root {
+  color-scheme: dark;
+  --mint: #70efc7;
+  --label: #b9bfc6;
+  --line: rgb(255 255 255 / 10%);
+  --savings: var(--mint);
+  background: #15171a;
+  color: #fff;
+  font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  width: 324px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.85;
+}
+
+header, .summary, #yss-status, .gain, .row, .choices {
+  display: flex;
+  align-items: center;
+}
+
+header {
+  min-height: 62px;
+  padding: 10px 20px;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+#yss-status {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 5px;
+  color: var(--mint);
+}
+
+#yss-status svg {
+  width: 16px;
+}
+
+#yss-status.inactive, #yss-popup-message {
+  color: var(--label);
+}
+
+#yss-status.inactive svg {
+  display: none;
+}
+
+main {
+  padding: 18px 20px 20px;
+}
+
+#yss-popup-message {
+  margin: 0;
+}
+
+#yss-popup-stats.added {
+  --savings: #ffd094;
+}
+
+.summary {
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.countdown {
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.countdown.long {
+  font-size: 26px;
+  line-height: 44px;
+}
+
+.countdown small {
+  color: var(--label);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.gain {
+  gap: 4px;
+  font-size: 12px;
+  color: var(--savings);
+  background: color-mix(in srgb, var(--savings) 9%, transparent);
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 20px;
+}
+
+.gain svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 13px 0 18px;
+}
+
+progress::-webkit-progress-bar {
+  background: #373a3f;
+  border-radius: 2px;
+}
+
+progress::-webkit-progress-value {
+  background: var(--mint);
+  border-radius: 2px;
+}
+
+dl {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
+dt {
+  color: var(--label);
+  font-size: 12px;
+}
+
+dd {
+  margin: 3px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+#yss-saved {
+  color: var(--savings);
+}
+
+.settings {
+  border-top: 1px solid var(--line);
+  padding: 7px 10px 9px;
+}
+
+fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+
+fieldset:disabled {
+  opacity: 0.55;
+}
+
+.row {
+  min-height: 46px;
+  width: 100%;
+  gap: 11px;
+  padding: 0 10px;
+  border-radius: 5px;
+}
+
+.row svg {
+  color: var(--label);
+}
+
+button {
+  background: transparent;
+  border: 0;
+  color: #e1e4e8;
+  font: inherit;
+  text-align: left;
+}
+
+label, button, input {
+  cursor: pointer;
+}
+
+fieldset:disabled :is(label, button, input) {
+  cursor: default;
+}
+
+label.row:has(:enabled):hover, button:enabled:hover {
+  background: #ffffff09;
+}
+
+input[role="switch"] {
+  margin: 0 0 0 auto;
+  appearance: none;
+  border-radius: 15px;
+  width: 34px;
+  height: 20px;
+  background: #656971;
+  padding: 3px;
+}
+
+input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 160ms ease;
+}
+
+input[role="switch"]:checked {
+  background: #1bc392;
+}
+
+input[role="switch"]:checked::before {
+  transform: translateX(14px);
+}
+
+.choices {
+  gap: 2px;
+  padding: 3px;
+  background: #25282d;
+  margin-left: auto;
+  border-radius: 8px;
+}
+
+.choices input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.choices span {
+  display: block;
+  width: 74px;
+  padding: 6px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--label);
+  border-radius: 5px;
+}
+
+.choices input:enabled + span:hover {
+  color: white;
+}
+
+.choices input:checked + span {
+  background: #40444c;
+  color: white;
+  font-weight: 600;
+}
+
+.choices input:focus-visible + span,
+input[role="switch"]:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[role="switch"]::before {
+    transition: none;
+  }
+}

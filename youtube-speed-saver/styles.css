@@ -1,261 +1,156 @@
-.speed-saver-overlay {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  z-index: 9999;
-  box-sizing: border-box;
-  max-width: calc(100% - 32px);
-  padding: 8px 12px;
-  overflow: hidden;
-  color: #ffffff;
-  background: rgba(15, 15, 15, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 999px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-  cursor: grab;
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-  opacity: 0;
-  pointer-events: none;
-  text-overflow: ellipsis;
-  transform: translateX(-50%) translateY(-6px);
-  transition: opacity 220ms ease, transform 220ms ease;
-  user-select: none;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  backdrop-filter: blur(8px);
-  touch-action: none;
-}
-
-.speed-saver-overlay.visible {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateX(-50%) translateY(0);
-}
-
-.speed-saver-overlay.yss-fixed {
+#video-speed-saver-overlay {
+  all: initial;
+  --yss-dim: 0.78;
+  --yss-mint: #70efc7;
+  --yss-savings: var(--yss-mint);
   position: fixed;
-  top: 72px;
-}
-
-.speed-saver-overlay.dragging {
-  cursor: grabbing;
-  transition: none;
-}
-
-.yss-popup-page {
-  width: 320px;
-  min-height: 260px;
-  margin: 0;
-  color: #f7f7f2;
-  background: #151515;
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-.yss-popup-card {
+  z-index: 2147483647;
+  transform: translateX(-50%);
   box-sizing: border-box;
-  width: 100%;
-  padding: 16px;
-}
-
-.yss-popup-header {
+  width: max-content;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.yss-popup-kicker {
-  margin: 0 0 4px;
-  color: #7dd3a8;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
-.yss-popup-header h1 {
-  margin: 0;
-  color: #ffffff;
-  font-size: 20px;
-  line-height: 1.15;
-  letter-spacing: 0;
-}
-
-.yss-popup-badge {
-  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 46px;
-  min-height: 28px;
-  box-sizing: border-box;
-  max-width: 138px;
-  flex-shrink: 0;
-  overflow-wrap: anywhere;
-  text-align: center;
-  padding: 0 10px;
-  color: #04150c;
-  background: #7dd3a8;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 800;
+  gap: 11px;
+  padding: 6px 13px 6px 11px;
+  color: #fff;
+  background: rgb(13 16 21 / 90%);
+  border: 1px solid rgb(255 255 255 / 15%);
+  border-radius: 24px;
+  box-shadow: 0 2px 7px #0002;
+  backdrop-filter: blur(14px);
+  font: 600 13px/18px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+  direction: ltr;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  visibility: hidden;
+  transition: opacity 180ms ease;
 }
 
-.yss-popup-panel {
-  padding: 12px;
-  background: #202020;
-  border: 1px solid #333333;
-  border-radius: 8px;
+#video-speed-saver-overlay.visible {
+  visibility: visible;
+  opacity: var(--yss-dim);
 }
 
-.yss-popup-stats[hidden],
-.yss-popup-message[hidden] {
+#video-speed-saver-overlay.yss-brighter-idle {
+  --yss-dim: 0.93;
+}
+
+#video-speed-saver-overlay.yss-added {
+  --yss-savings: #ffd094;
+}
+
+#video-speed-saver-overlay:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+#video-speed-saver-overlay.dragging {
+  cursor: grabbing;
+}
+
+/* Reset host-page typography and layout inside the injected pill. */
+#video-speed-saver-overlay :is(span, strong, svg) {
+  all: unset;
+  font: inherit;
+}
+
+#video-speed-saver-overlay .yss-metric {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+}
+
+#video-speed-saver-overlay .yss-overlay-label {
+  color: #d8dde1;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+#video-speed-saver-overlay .yss-timeLeft::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: conic-gradient(var(--yss-mint) var(--yss-progress), #ffffff4d 0);
+  mask: radial-gradient(closest-side, transparent 64%, black 72%);
+}
+
+#video-speed-saver-overlay .yss-metric + .yss-metric::before {
+  content: "";
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: #85898d;
+}
+
+#video-speed-saver-overlay .yss-saved,
+#video-speed-saver-overlay .yss-saved .yss-overlay-label {
+  color: var(--yss-savings);
+}
+
+#video-speed-saver-overlay svg {
+  width: 14px;
+  height: 14px;
+  margin-right: -2px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+#video-speed-saver-overlay .yss-actualWatch svg {
   display: none;
 }
 
-.yss-popup-row {
-  display: grid;
-  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
-  padding: 7px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+/* Do not leave a full-width invisible hit target over the player when idle. */
+#video-speed-saver-overlay:not(.yss-all, .highlighted, .dragging, :focus-visible, :hover) .yss-metric + .yss-metric {
+  display: none;
 }
 
-.yss-popup-row:first-child {
-  padding-top: 0;
+#video-speed-saver-overlay:is(.highlighted, .dragging, :focus-visible, :hover) {
+  opacity: 1;
 }
 
-.yss-popup-row:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.yss-popup-row span {
-  color: rgba(247, 247, 242, 0.68);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.yss-popup-row strong {
-  overflow: hidden;
-  color: #ffffff;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.yss-popup-message {
-  margin: 0;
-  color: rgba(247, 247, 242, 0.74);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.yss-popup-note {
-  margin: 12px 2px 0;
-  color: rgba(247, 247, 242, 0.6);
+#video-speed-saver-overlay.yss-condensed {
+  padding: 5px 8px;
   font-size: 12px;
-  line-height: 1.45;
+  gap: 7px;
 }
 
-.yss-popup-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin-top: 14px;
-  padding: 10px 12px;
-  background: #202020;
-  border: 1px solid #333333;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.yss-popup-toggle strong {
+#video-speed-saver-overlay.yss-condensed .yss-actualWatch svg {
   display: block;
-  color: #ffffff;
-  font-size: 13px;
-  line-height: 1.2;
 }
 
-.yss-popup-toggle small {
-  display: block;
-  margin-top: 3px;
-  color: rgba(247, 247, 242, 0.56);
-  font-size: 12px;
-  line-height: 1.2;
+#video-speed-saver-overlay.yss-condensed .yss-metric + .yss-metric::before {
+  margin-right: 2px;
 }
 
-.yss-popup-toggle input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
+#video-speed-saver-overlay.yss-condensed .yss-metric + .yss-metric .yss-overlay-label,
+#video-speed-saver-overlay.yss-minimal .yss-metric + .yss-metric {
+  display: none;
 }
 
-.yss-toggle-track {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  width: 40px;
-  height: 22px;
-  background: #474747;
-  border-radius: 999px;
-  transition: background 160ms ease;
+#video-speed-saver-overlay.yss-tiny .yss-overlay-label {
+  display: none;
 }
 
-.yss-toggle-thumb {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  background: #ffffff;
-  border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  transition: transform 160ms ease;
+#video-speed-saver-overlay.yss-no-space {
+  visibility: hidden;
 }
 
-.yss-popup-toggle input:checked + .yss-toggle-track {
-  background: #7dd3a8;
+@media (pointer: coarse) {
+  #video-speed-saver-overlay {
+    min-height: 44px;
+  }
 }
 
-.yss-popup-toggle input:checked + .yss-toggle-track .yss-toggle-thumb {
-  transform: translateX(18px);
-}
-
-.yss-popup-toggle input:focus-visible + .yss-toggle-track {
-  outline: 2px solid #ffffff;
-  outline-offset: 2px;
-}
-
-.yss-popup-reset {
-  width: 100%;
-  margin-top: 10px;
-  padding: 9px 12px;
-  color: rgba(247, 247, 242, 0.86);
-  background: transparent;
-  border: 1px solid #333333;
-  border-radius: 8px;
-  cursor: pointer;
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.yss-popup-reset:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.yss-popup-reset:focus-visible {
-  outline: 2px solid #ffffff;
-  outline-offset: 2px;
+@media (prefers-reduced-motion: reduce) {
+  #video-speed-saver-overlay {
+    transition: none;
+  }
 }

@@ -13,7 +13,7 @@ const duration = video.duration;
 const speed = video.playbackRate;
 ```
 
-It displays the new total watch length, saved time, and remaining watch time in a small overlay near the active video. The extension popup also shows the original duration, saved percentage, and related stats when the toolbar icon is clicked. It keeps checking for late-loading and reused video elements so in-page navigation is handled without a full page reload.
+The overlay shows a countdown and progress ring. Hover, focus, tap, or change playback speed to reveal the new total watch length and time saved. Choose **All three** in the popup to keep these details visible when idle. The popup also shows playback status, original duration, and the percentage of time saved. The extension keeps checking for late-loading and reused video elements.
 
 ## Install
 
@@ -37,13 +37,13 @@ saved_percent = (1 - 1 / playback_speed) * 100
 Example at `1.5x` for a `28m 00s` video:
 
 ```txt
-New length: 18m 40s
+New length: 18:40
 Time left: calculated from current video progress
-Saved: 9m 20s
+Saved: 9:20
 Saved %: 33.3%
 ```
 
-At `1x`, time saved is shown as `0s`.
+At `1x`, time saved is shown as `0:00`.
 
 ## Known Limitations
 
@@ -51,4 +51,4 @@ At `1x`, time saved is shown as `0s`.
 - Browser-internal pages like `chrome://` pages cannot run extension content scripts.
 - Live streams and videos with unavailable, `NaN`, or infinite duration are shown as `No video detected.`
 - Sites with custom, DRM-only, canvas-based, or closed shadow DOM players may not expose a readable HTML video element.
-- Playback speeds below `1x` can produce negative saved time because they increase total watch time.
+- Playback speeds below `1x` show time added instead of time saved.

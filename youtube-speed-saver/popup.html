@@ -4,74 +4,63 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Video Speed Saver</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="popup.css">
+    <script src="popup.js" defer></script>
   </head>
-  <body class="yss-popup-page">
-    <main class="yss-popup-card">
-      <header class="yss-popup-header">
-        <div>
-          <p class="yss-popup-kicker">Video</p>
-          <h1>Speed Saver</h1>
-        </div>
-        <span class="yss-popup-badge" id="yss-popup-time-left" title="Time left">--</span>
-      </header>
+  <body>
+    <header>
+      <img alt="" width="26" height="26" src="icons/speed-saver-48.png">
+      <h1>Video Speed Saver</h1>
+      <span id="yss-status" role="status" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+        <span id="yss-playback"></span>
+      </span>
+    </header>
 
-      <section class="yss-popup-panel" aria-live="polite">
-        <p class="yss-popup-message" id="yss-popup-message" hidden>No video detected.</p>
-
-        <div class="yss-popup-stats" id="yss-popup-stats">
-          <div class="yss-popup-row">
-            <span>Original:</span>
-            <strong id="yss-original">--</strong>
-          </div>
-          <div class="yss-popup-row">
-            <span>Time left:</span>
-            <strong id="yss-time-left">--</strong>
-          </div>
-          <div class="yss-popup-row">
-            <span>New length:</span>
-            <strong id="yss-actual-watch">--</strong>
-          </div>
-          <div class="yss-popup-row">
-            <span>Saved:</span>
-            <strong id="yss-saved">--</strong>
-          </div>
-          <div class="yss-popup-row">
-            <span>Saved %:</span>
-            <strong id="yss-saved-percent">--</strong>
+    <main>
+      <p id="yss-popup-message" role="status" hidden>No video detected.</p>
+      <section id="yss-popup-stats" aria-label="Watch time" hidden>
+        <div class="summary">
+          <div class="countdown"><span id="yss-time-left"></span> <small>left</small></div>
+          <div class="gain">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
+            <span id="yss-saved-percent"></span>
           </div>
         </div>
+        <progress id="yss-progress" aria-label="Playback progress" max="1" value="0"></progress>
+        <dl>
+          <div><dt>Original</dt><dd id="yss-original"></dd></div>
+          <div><dt>New length</dt><dd id="yss-actual-watch"></dd></div>
+          <div><dt id="yss-saved-label">Time saved</dt><dd id="yss-saved"></dd></div>
+        </dl>
       </section>
-
-      <p class="yss-popup-note">Time saved and time left use the current playback rate.</p>
-
-      <label class="yss-popup-toggle">
-        <span>
-          <strong>On-video toast</strong>
-          <small>Show when playback rate changes</small>
-        </span>
-        <input type="checkbox" id="yss-overlay-toggle">
-        <span class="yss-toggle-track" aria-hidden="true">
-          <span class="yss-toggle-thumb"></span>
-        </span>
-      </label>
-
-      <label class="yss-popup-toggle">
-        <span>
-          <strong>Keep visible</strong>
-          <small>Stay on screen instead of fading</small>
-        </span>
-        <input type="checkbox" id="yss-persistent-toggle">
-        <span class="yss-toggle-track" aria-hidden="true">
-          <span class="yss-toggle-thumb"></span>
-        </span>
-      </label>
-
-      <button class="yss-popup-reset" type="button" id="yss-reset-position">
-        Reset toast position
-      </button>
     </main>
 
-    <script src="popup.js"></script>
+    <section aria-label="Overlay settings" class="settings">
+      <label class="row">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/></svg>
+        Video overlay
+        <input type="checkbox" role="switch" id="yss-overlay-toggle" checked>
+      </label>
+      <fieldset id="yss-overlay-options">
+        <div class="row">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 3v18"/></svg>
+          Idle view
+          <div role="radiogroup" aria-label="Idle view" class="choices">
+            <label><input type="radio" name="idle" id="yss-idle-time" checked><span>Time left</span></label>
+            <label><input type="radio" name="idle" id="yss-idle-all"><span>All three</span></label>
+          </div>
+        </div>
+        <label class="row">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v1"/><path d="M12 20v1"/><path d="M3 12h1"/><path d="M20 12h1"/><path d="m18.364 5.636-.707.707"/><path d="m6.343 17.657-.707.707"/><path d="m5.636 5.636.707.707"/><path d="m17.657 17.657.707.707"/></svg>
+          Brighter when idle
+          <input type="checkbox" role="switch" id="yss-persistent-toggle">
+        </label>
+        <button class="row" type="button" id="yss-reset-position">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span id="yss-reset-label" role="status">Reset position</span>
+        </button>
+      </fieldset>
+    </section>
   </body>
 </html>

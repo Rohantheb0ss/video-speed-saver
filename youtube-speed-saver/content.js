@@ -7,26 +7,33 @@
 
   const OVERLAY_ID = "video-speed-saver-overlay";
   const OVERLAY_POSITION_PADDING = 8;
-  const OVERLAY_VISIBLE_MS = 2500;
+  const OVERLAY_HIGHLIGHT_MS = 2500;
   const STORAGE_KEY_OVERLAY_ENABLED = "youtubeSpeedSaverOverlayEnabled";
   const STORAGE_KEY_OVERLAY_PERSISTENT = "youtubeSpeedSaverOverlayPersistent";
+  const STORAGE_KEY_OVERLAY_ALL = "youtubeSpeedSaverOverlayAll";
   const STORAGE_KEY_OVERLAY_POSITION = "youtubeSpeedSaverOverlayPosition";
+  const OVERLAY_STATS = [
+    ["timeLeft", "left"],
+    ["actualWatch", "total"],
+    ["saved", "saved"]
+  ];
 
   const state = {
     currentVideo: null,
     drag: null,
     fallbackIntervalId: null,
-    hideOverlayTimer: null,
+    highlightTimer: null,
     lastPlaybackRate: null,
     lastUrl: window.location.href,
-    messageElement: null,
     observer: null,
     overlay: null,
     overlayEnabled: true,
     overlayPersistent: false,
+    overlayAll: false,
     overlayPosition: null,
-    renderTimer: null,
-    videoStatsDetected: false
+    overlayResizeObserver: null,
+    overlayValues: [],
+    renderTimer: null
   };
 
   function isSupportedPage() {
@@ -79,43 +86,11 @@
   }
 
   function formatTime(seconds) {
-    if (!Number.isFinite(seconds)) {
-      return "0s";
-    }
-
-    const isNegative = seconds < 0;
-    const totalSeconds = Math.round(Math.abs(seconds));
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const remainingSeconds = totalSeconds % 60;
+    const total = Math.round(Math.abs(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total % 3600 / 60);
     const pad = (value) => String(value).padStart(2, "0");
-
-    let formatted;
-    if (hours > 0) {
-      formatted = `${hours}h ${pad(minutes)}m ${pad(remainingSeconds)}s`;
-    } else if (minutes > 0) {
-      formatted = `${minutes}m ${pad(remainingSeconds)}s`;
-    } else {
-      formatted = `${remainingSeconds}s`;
-    }
-
-    return isNegative && totalSeconds > 0 ? `-${formatted}` : formatted;
-  }
-
-  function formatPercent(percent) {
-    if (!Number.isFinite(percent) || Math.abs(percent) < 0.05) {
-      return "0.0%";
-    }
-
-    return `${percent.toFixed(1)}%`;
-  }
-
-  function formatOverlayMessage(stats) {
-    const actualWatch = formatTime(stats.actualWatchTime);
-    const saved = formatTime(stats.savedTime);
-    const timeLeft = formatTime(stats.timeLeft);
-
-    return `New length ${actualWatch} \u2022 Saved ${saved} \u2022 Left ${timeLeft}`;
+    return `${hours ? hours + ":" + pad(minutes) : minutes}:${pad(total % 60)}`;
   }
 
   function getNoVideoStats() {
@@ -177,11 +152,14 @@
       actualWatchTime,
       detected: true,
       duration,
+      progress: elapsedTime / duration,
+      playbackState: video.ended ? "Ended" : video.paused ? "Paused" : "Playing",
       formatted: {
         actualWatch: formatTime(actualWatchTime),
         original: formatTime(duration),
         saved: formatTime(savedTime),
-        savedPercent: formatPercent(savedPercent),
+        savedPercent: `${Number(Math.abs(savedPercent).toFixed(1))}%`,
+        savingsLabel: savedTime < 0 ? "added" : "saved",
         timeLeft: formatTime(timeLeft)
       },
       savedPercent,
@@ -214,16 +192,41 @@
     const overlay = document.createElement("div");
     overlay.id = OVERLAY_ID;
     overlay.className = "speed-saver-overlay";
-    overlay.setAttribute("role", "status");
-    overlay.title = "Drag to move";
+    overlay.setAttribute("role", "timer");
+    overlay.dir = "ltr";
+    overlay.tabIndex = 0;
     overlay.addEventListener("pointerdown", handleOverlayPointerDown);
+    overlay.addEventListener("keydown", handleOverlayKeyDown);
 
-    const message = document.createElement("span");
-    message.className = "speed-saver-overlay-message";
+    state.overlayValues = OVERLAY_STATS.map(([key, label]) => {
+      const metric = document.createElement("span");
+      metric.className = `yss-metric yss-${key}`;
+      if (key !== "timeLeft") {
+        // Lucide Play and Zap. The total icon replaces its label on narrow players.
+        const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        icon.setAttribute("viewBox", "0 0 24 24");
+        icon.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(icon.namespaceURI, "path");
+        path.setAttribute("d", key === "actualWatch"
+          ? "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"
+          : "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z");
+        icon.append(path);
+        metric.append(icon);
+      }
+      const caption = document.createElement("span");
+      caption.className = "yss-overlay-label";
+      caption.textContent = label;
+      const value = document.createElement("strong");
+      value.className = "yss-overlay-value";
+      metric.append(value);
+      metric.append(caption);
+      overlay.append(metric);
+      return value;
+    });
 
-    overlay.append(message);
-    state.messageElement = message;
-
+    // Re-clamp the expanded pill immediately when hovering near a video edge.
+    state.overlayResizeObserver = new ResizeObserver(applyStoredOverlayPosition);
+    state.overlayResizeObserver.observe(overlay);
     return overlay;
   }
 
@@ -247,8 +250,6 @@
     if (state.overlay.parentElement !== host) {
       host.append(state.overlay);
     }
-
-    state.overlay.classList.add("yss-fixed");
 
     return state.overlay;
   }
@@ -311,7 +312,23 @@
       return;
     }
 
-    state.overlay.style.maxWidth = `${Math.max(0, bounds.width - 16)}px`;
+    const available = Math.max(0, bounds.width - 2 * OVERLAY_POSITION_PADDING);
+    const overlay = state.overlay;
+    overlay.style.maxWidth = `${available}px`;
+    // Measure the actual rendered text, including hour-long and zoomed timers.
+    overlay.classList.remove("yss-condensed", "yss-minimal", "yss-tiny", "yss-no-space");
+    if (overlay.scrollWidth > overlay.clientWidth) {
+      overlay.classList.add("yss-condensed");
+      if (overlay.scrollWidth > overlay.clientWidth) {
+        overlay.classList.add("yss-minimal");
+      }
+    }
+    if (overlay.scrollWidth > overlay.clientWidth) {
+      overlay.classList.add("yss-tiny");
+    }
+    if (overlay.scrollWidth > overlay.clientWidth || overlay.offsetHeight > bounds.height) {
+      overlay.classList.add("yss-no-space");
+    }
     setOverlayPositionPixels(
       state.overlayPosition ? state.overlayPosition.xRatio * bounds.width : bounds.width / 2,
       state.overlayPosition ? state.overlayPosition.yRatio * bounds.height : 16,
@@ -334,46 +351,37 @@
     });
   }
 
-  function scheduleOverlayHide() {
-    if (state.overlayPersistent) {
-      return;
+  function clearOverlayHighlight() {
+    if (state.highlightTimer !== null) {
+      window.clearTimeout(state.highlightTimer);
+      state.highlightTimer = null;
     }
-
-    if (state.hideOverlayTimer) {
-      window.clearTimeout(state.hideOverlayTimer);
-    }
-
-    state.hideOverlayTimer = window.setTimeout(() => {
-      if (state.overlay) {
-        state.overlay.classList.remove("visible");
-      }
-      state.hideOverlayTimer = null;
-    }, OVERLAY_VISIBLE_MS);
+    state.overlay?.classList.remove("highlighted");
   }
 
   function hideOverlay() {
-    if (state.hideOverlayTimer) {
-      window.clearTimeout(state.hideOverlayTimer);
-      state.hideOverlayTimer = null;
-    }
-
-    if (state.overlay) {
-      state.overlay.classList.remove("visible");
-    }
+    clearOverlayHighlight();
+    state.overlay?.classList.remove("visible");
   }
 
   function removeOverlay() {
     hideOverlay();
 
     if (state.overlay) {
+      state.overlayResizeObserver.disconnect();
+      state.overlayResizeObserver = null;
       state.overlay.remove();
       state.overlay = null;
-      state.messageElement = null;
+      state.overlayValues = [];
     }
     state.drag = null;
   }
 
   function updateOverlayMessage() {
+    if (!state.overlayEnabled) {
+      return null;
+    }
+
     const stats = calculateStats();
     if (!stats.detected) {
       removeOverlay();
@@ -385,52 +393,66 @@
       return null;
     }
 
-    if (state.messageElement) {
-      state.messageElement.textContent = formatOverlayMessage(stats);
-    }
+    OVERLAY_STATS.forEach(([key], index) => {
+      const value = state.overlayValues[index];
+      if (value.textContent !== stats.formatted[key]) {
+        value.textContent = stats.formatted[key];
+      }
+    });
 
+    const label = state.overlayValues.at(-1).nextElementSibling;
+    if (label.textContent !== stats.formatted.savingsLabel) {
+      label.textContent = stats.formatted.savingsLabel;
+    }
+    overlay.style.setProperty("--yss-progress", `${stats.progress * 100}%`);
+    overlay.setAttribute("aria-label", OVERLAY_STATS.map(([key, caption]) =>
+      `${stats.formatted[key]} ${key === "saved" ? stats.formatted.savingsLabel : caption}`
+    ).join(", "));
+    overlay.classList.add("visible");
+    overlay.classList.toggle("yss-added", stats.savedTime < 0);
+    overlay.classList.toggle("yss-all", state.overlayAll);
+    overlay.classList.toggle("yss-brighter-idle", state.overlayPersistent);
     applyStoredOverlayPosition();
 
     return overlay;
   }
 
-  function showOverlayTemporarily() {
-    if (!state.overlayEnabled || !isSupportedPage()) {
-      removeOverlay();
-      return;
-    }
-
-    if (state.overlayPersistent) {
-      showOverlayPermanently();
-      return;
-    }
-
+  function highlightOverlay() {
     const overlay = updateOverlayMessage();
     if (!overlay) {
       return;
     }
 
-    overlay.classList.add("visible");
-    scheduleOverlayHide();
+    if (state.highlightTimer !== null) {
+      window.clearTimeout(state.highlightTimer);
+    }
+    overlay.classList.add("highlighted");
+    applyStoredOverlayPosition();
+    state.highlightTimer = window.setTimeout(() => {
+      overlay.classList.remove("highlighted");
+      state.highlightTimer = null;
+    }, OVERLAY_HIGHLIGHT_MS);
   }
 
-  function showOverlayPermanently() {
-    if (!state.overlayEnabled || !state.overlayPersistent || !isSupportedPage()) {
-      removeOverlay();
+  function handleOverlayKeyDown(event) {
+    const offsets = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
+    if (!Object.hasOwn(offsets, event.key) || state.drag) {
       return;
     }
-
-    const overlay = updateOverlayMessage();
-    if (!overlay) {
+    const bounds = getOverlayPositionBounds();
+    if (!bounds) {
       return;
     }
-
-    if (state.hideOverlayTimer) {
-      window.clearTimeout(state.hideOverlayTimer);
-      state.hideOverlayTimer = null;
+    event.preventDefault();
+    event.stopPropagation();
+    const [dx, dy] = offsets[event.key];
+    const rect = state.overlay.getBoundingClientRect();
+    const position = setOverlayPositionPixels(
+      rect.left + rect.width / 2 - bounds.left + dx, rect.top - bounds.top + dy, bounds
+    );
+    if (position) {
+      saveOverlayPosition(position.centerX, position.top, bounds);
     }
-
-    overlay.classList.add("visible", "permanent");
   }
 
   function handleOverlayPointerDown(event) {
@@ -443,16 +465,15 @@
       return;
     }
 
-    const rect = state.overlay.getBoundingClientRect();
     event.preventDefault();
     event.stopPropagation();
 
-    if (state.hideOverlayTimer) {
-      window.clearTimeout(state.hideOverlayTimer);
-      state.hideOverlayTimer = null;
+    if (event.pointerType === "touch") {
+      highlightOverlay();
     }
-
-    state.overlay.classList.add("visible", "dragging");
+    state.overlay.classList.add("dragging");
+    applyStoredOverlayPosition();
+    const rect = state.overlay.getBoundingClientRect();
 
     state.drag = {
       bounds,
@@ -514,12 +535,7 @@
     state.overlay.removeEventListener("pointercancel", handleOverlayPointerUp);
     state.overlay.classList.remove("dragging");
     state.drag = null;
-
-    if (state.overlayPersistent) {
-      state.overlay.classList.add("visible");
-    } else {
-      scheduleOverlayHide();
-    }
+    applyStoredOverlayPosition();
   }
 
   function queueAttachVideo() {
@@ -539,26 +555,7 @@
     }
 
     state.lastPlaybackRate = state.currentVideo.playbackRate;
-    showOverlayTemporarily();
-  }
-
-  function detectVideoStats() {
-    const stats = calculateStats();
-
-    if (!stats.detected) {
-      state.videoStatsDetected = false;
-      removeOverlay();
-      return;
-    }
-
-    const isFirstDetection = !state.videoStatsDetected;
-    state.videoStatsDetected = true;
-
-    if (state.overlayPersistent) {
-      showOverlayPermanently();
-    } else if (isFirstDetection) {
-      showOverlayTemporarily();
-    }
+    highlightOverlay();
   }
 
   function attachVideoListener() {
@@ -579,15 +576,11 @@
 
     if (state.currentVideo) {
       state.lastPlaybackRate = state.currentVideo.playbackRate;
-      state.videoStatsDetected = false;
-      state.currentVideo.addEventListener("durationchange", detectVideoStats);
-      state.currentVideo.addEventListener("loadedmetadata", detectVideoStats);
-      state.currentVideo.addEventListener("playing", detectVideoStats);
+      state.currentVideo.addEventListener("durationchange", updateOverlayMessage);
+      state.currentVideo.addEventListener("loadedmetadata", updateOverlayMessage);
+      state.currentVideo.addEventListener("playing", updateOverlayMessage);
       state.currentVideo.addEventListener("ratechange", handleRateChange);
-      detectVideoStats();
-    } else {
-      state.lastPlaybackRate = null;
-      state.videoStatsDetected = false;
+      updateOverlayMessage();
     }
   }
 
@@ -596,13 +589,12 @@
       return;
     }
 
-    state.currentVideo.removeEventListener("durationchange", detectVideoStats);
-    state.currentVideo.removeEventListener("loadedmetadata", detectVideoStats);
-    state.currentVideo.removeEventListener("playing", detectVideoStats);
+    state.currentVideo.removeEventListener("durationchange", updateOverlayMessage);
+    state.currentVideo.removeEventListener("loadedmetadata", updateOverlayMessage);
+    state.currentVideo.removeEventListener("playing", updateOverlayMessage);
     state.currentVideo.removeEventListener("ratechange", handleRateChange);
     state.currentVideo = null;
     state.lastPlaybackRate = null;
-    state.videoStatsDetected = false;
   }
 
   function detectPlaybackRateChange() {
@@ -616,24 +608,12 @@
       return;
     }
 
-    detectVideoStats();
-    if (state.overlay && state.overlay.classList.contains("visible") && !state.drag) {
-      updateOverlayMessage();
-    }
-
     const playbackRate = state.currentVideo.playbackRate;
-    if (!Number.isFinite(playbackRate)) {
-      return;
-    }
-
-    if (state.lastPlaybackRate === null) {
+    if (Number.isFinite(playbackRate) && playbackRate !== state.lastPlaybackRate) {
       state.lastPlaybackRate = playbackRate;
-      return;
-    }
-
-    if (playbackRate !== state.lastPlaybackRate) {
-      state.lastPlaybackRate = playbackRate;
-      showOverlayTemporarily();
+      highlightOverlay();
+    } else {
+      updateOverlayMessage();
     }
   }
 
@@ -685,32 +665,25 @@
     if (!state.overlayEnabled) {
       removeOverlay();
     } else {
-      showOverlayTemporarily();
+      updateOverlayMessage();
     }
   }
 
   function setOverlayPersistent(enabled) {
     state.overlayPersistent = enabled === true;
-
-    if (state.overlayPersistent) {
-      showOverlayPermanently();
-      return;
-    }
-
-    if (state.overlay) {
-      state.overlay.classList.remove("permanent");
-      hideOverlay();
-    }
+    updateOverlayMessage();
   }
 
   function initialize() {
     chrome.storage.local.get({
       [STORAGE_KEY_OVERLAY_ENABLED]: true,
       [STORAGE_KEY_OVERLAY_PERSISTENT]: false,
+      [STORAGE_KEY_OVERLAY_ALL]: false,
       [STORAGE_KEY_OVERLAY_POSITION]: null
     }, (result) => {
       state.overlayEnabled = result[STORAGE_KEY_OVERLAY_ENABLED] !== false;
       state.overlayPersistent = result[STORAGE_KEY_OVERLAY_PERSISTENT] === true;
+      state.overlayAll = result[STORAGE_KEY_OVERLAY_ALL] === true;
       state.overlayPosition = sanitizeOverlayPosition(result[STORAGE_KEY_OVERLAY_POSITION]);
       startObservers();
       attachVideoListener();
@@ -739,6 +712,11 @@
 
     if (changes[STORAGE_KEY_OVERLAY_PERSISTENT]) {
       setOverlayPersistent(changes[STORAGE_KEY_OVERLAY_PERSISTENT].newValue);
+    }
+
+    if (changes[STORAGE_KEY_OVERLAY_ALL]) {
+      state.overlayAll = changes[STORAGE_KEY_OVERLAY_ALL].newValue === true;
+      updateOverlayMessage();
     }
 
     if (changes[STORAGE_KEY_OVERLAY_POSITION]) {

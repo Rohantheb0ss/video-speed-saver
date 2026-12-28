@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Show a dimmed countdown and progress ring that expand on hover, focus, tap, or speed change.
+- Add a choice of idle views and keyboard positioning. Keep existing brightness and position settings.
+- Redesign the popup with playback status, a progress bar, and clock-formatted times.
+- Label extra watch time at slow speeds as time added.
+
 ## 1.1.1
 
 - Replace iframe response races with recent per-frame service-worker reports.

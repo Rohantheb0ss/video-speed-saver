@@ -10,7 +10,10 @@ dependencies or external services unless required. Run `npm run check` and
 2. Test 1x, 1.5x, 2x, and 0.5x. Seek and verify time left against the formulas.
 3. Test direct navigation, in-page navigation, late metadata, and replaced videos.
 4. Check multiple visible/hidden players and cross-origin embedded videos.
-5. Toggle overlay/persistent mode, drag, reset, then reload to verify preferences.
+5. Hover or focus the countdown. Check that both show all three times. Change the rate
+   and verify that the overlay returns to the chosen idle view after 2.5 seconds.
+   Test both idle views, brightness, visibility, dragging, arrow keys and reset.
+   Reload to verify preferences, then check popup progress and paused/playing status.
 6. Check narrow players, long durations, scrolling, resize, and container fullscreen.
 7. Verify unsupported/live videos clear stale stats and protected pages fail gracefully.
 8. Inspect the service-worker and page content-script consoles for errors.
