@@ -15,7 +15,10 @@ Hover over the countdown or change playback speed to see all three times.
 Open the extension popup for a breakdown and overlay settings.
 
 <p align="center">
-  <img src="docs/screenshots/overlay.png" width="450" alt="Compact video overlay with 2:30 left, then expanded to show 15:00 total and 2:30 saved">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/overlay.png">
+    <img src="docs/screenshots/overlay-hover.gif" width="450" alt="Hovering over the 2:30 countdown reveals 15:00 total and 2:30 saved. Moving the pointer away collapses the overlay.">
+  </picture>
   <img src="docs/screenshots/popup.png" width="324" alt="Extension popup showing 16.7% saved, watch times and overlay settings">
 </p>
 
